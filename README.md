@@ -93,4 +93,6 @@ Levar a retenção de logs para o código da stack, para que um *reset* não a d
 
 Construído na prática durante o AI Agents Bootcamp (The Cloud Bootcamp).
 
+**Portfólio completo:** [Cloud, DevOps e Agentes de IA](https://medium.com/@xyko/portf%C3%B3lio-cloud-devops-e-agentes-de-ia-5ae8948780c5) — todos os projetos, com artigos e repositórios.
+
 **Francisco Corrêa (Xyko)** · [LinkedIn](https://www.linkedin.com/in/francisco-corr%C3%AAa) · [Medium](https://medium.com/@xyko) · [GitHub](https://github.com/xykodevops)
