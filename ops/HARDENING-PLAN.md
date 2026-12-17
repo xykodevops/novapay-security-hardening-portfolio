@@ -1,0 +1,26 @@
+# Planos de hardening aprovados
+
+## Plano 1 — 2026-12-16 (escrito pelo infra-engineer; mudanças 1 a 5 executadas pelo agente principal do Claude Code no HQ)
+Plano de hardening
+Mudança 1 - SSH porta 22: remover a regra de entrada tcp/22 de 0.0.0.0/0 do SG novapay-legacy-sg (<sg-rule-id-22>), só depois de salvar o SG e confirmar que o SSM responde (o servidor precisa estar ligado) Conferência: nenhuma regra de entrada cobre a porta 22 ([]) e o SSM hostname continua dando Success Desfazer: authorize-security-group-ingress tcp/22 0.0.0.0/0, igual ao sg-antes.json, só com OK do Sam
+Mudança 2 - login de root: pelo SSM, guardar uma cópia do 00-legacy.conf, trocar PermitRootLogin yes por no, rodar sshd -t e recarregar o sshd (se o teste falhar, a cópia volta sozinha) Conferência: sshd -T mostra permitrootlogin no, o sshd continua active e o SSM responde Desfazer: restaurar a cópia de /root, sshd -t e reload
+Mudança 3 - página de admin porta 8081: remover a regra de entrada tcp/8081 de 0.0.0.0/0 (<sg-rule-id-8081>), depois de ver quem usa a página; o acesso passa a ser por túnel do SSM Conferência: nenhuma regra cobre a 8081 e o curl de fora passa de 401 para 000 (tempo esgotado) Desfazer: authorize-security-group-ingress tcp/8081, só para um CIDR aprovado pelo Sam
+Mudança 4 - logs da API 30 dias: put-retention-policy de 30 dias em /aws/lambda/novapay-api (o log group é da stack, então precisa do OK da Priya/Luis para esse desvio) Conferência: describe-log-groups mostra novapay-api 30 e nenhum log group sem retenção Desfazer: delete-retention-policy (volta a Never expire)
+Mudança 5 - alarme de erro da API: put-metric-alarm novapay-api-errors sobre AWS/Lambda Errors ≥1 em 5 min (falta decidir tópico SNS e e-mail) Conferência: o estado fica OK, set-alarm-state vai para ALARM e volta para OK, e o histórico mostra as duas mudanças Desfazer: delete-alarms novapay-api-errors
+
+Aprovação: Francisco Correa (Infra & Ops), falando pela Priya Raman (Head of Infra & Operations), como prevê o POLICY.md §6 (linha 68), no HQ, uma mudança por vez ("Pode ir só com a mudança N"), em 2026-12-16. Desvios aprovados na execução: mudança 4 aprovada por Francisco Correa, com o desvio da stack registrado no CHANGES.md; mudança 5 executada com Sum em 60 s e 1 período (pedido da aula), sem ação SNS; a mudança 4 alterou a retenção de um recurso da stack novapay (ApiLogs), uma exceção ao POLICY.md §1 (linhas 15 a 17), aprovada pela Priya Raman pela via acima; o caminho para tornar isso permanente é o código da stack, com o Luis Ortega (Cloud & DevOps); na mudança 3, a consulta de quem usava a página de admin não foi feita (o plano previa olhar o journalctl do novapay-admin); na hora da mudança o novapay-admin estava travado (LISTEN com a fila cheia, curl local = 000), embora tivesse respondido 401 de fora na conferência do antes, no mesmo dia; na mudança 5, o Sum em 60 s e 1 período foi pedido por Francisco Correa, falando pela Priya Raman, e a decisão sobre o SNS continua em aberto com a Priya.
+Outros desvios na execução: mudança 2 com restart do sshd em vez de reload, a pedido de Francisco Correa ("reinicie o sshd"); mudança 3 sem a prova do curl, que já dava 000 antes da mudança porque o novapay-admin estava travado, então a prova foi o SG sem regra de entrada na 8081 (registrado no CHANGES.md).
+
+## Plano 2 — 2026-12-17 (skill harden-server, mudança 6, regra 7)
+Mudança 6: ~/.local/bin/aws cloudwatch put-metric-alarm --alarm-name novapay-status-errors --namespace AWS/Lambda --metric-name Errors --dimensions Name=FunctionName,Value=novapay-status --statistic Sum --period 60 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --tags Key=project,Value=novapay --region us-east-2. Antes, salvo o estado de antes em ops/evidence/hardening-2026-12-17/alarms-antes.json. Conferência: a busca do alarme na métrica Errors da novapay-status mostra o novapay-status-errors; teste com set-alarm-state ALARM e o motivo "Test for Sam's rule 7", e o histórico mostra ALARM e a volta para OK. Desfazer: ~/.local/bin/aws cloudwatch delete-alarms --alarm-names novapay-status-errors --region us-east-2. Aviso: sem ação SNS.
+
+Aprovação: Francisco Correa (Infra & Ops), falando pela Priya Raman (Head of Infra & Operations), como prevê o POLICY.md §6 (linha 68), no HQ, "OK para o alarme do status. Pode seguir.", em 2026-12-17.
+
+## Horários dos OKs
+Cada OK foi dado no HQ logo antes da mudança. Horário em que cada mudança terminou, pelos prints do HQ (UTC): mudança 1 21:51, mudança 2 22:03, mudança 3 22:09, mudança 4 22:12, mudança 5 22:27 (2026-12-16); mudança 6 09:02 (2026-12-17).
+
+## Região
+Todas as mudanças foram feitas em us-east-2, onde a stack novapay está. O POLICY.md (linha 14) cita us-east-1: é texto desatualizado, e nada foi feito em us-east-1.
+
+## Estado de antes
+O estado de antes das mudanças 1, 3, 4, 5 e 6 está em ops/evidence/hardening-2026-12-16/ e ops/evidence/hardening-2026-12-17/ no workspace do HQ, fora do repositório de propósito, porque leva IDs da conta; o da mudança 2 é a cópia /root/00-legacy.conf.bak-20261216 no próprio servidor; o resumo do antes está em ops/SECURITY-CHECK.md.
